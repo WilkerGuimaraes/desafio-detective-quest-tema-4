@@ -2,6 +2,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define TAMANHO_HASH 10
+#define MAX_PISTAS 20
+
 // Estrutura para um nó da árvore de pistas (BST)
 struct PistaNode {
     char pista[100];            // Conteúdo da pista
@@ -9,32 +12,68 @@ struct PistaNode {
     struct PistaNode *direita;  // Subárvore direita
 };
 
+// Estrutura para um item da tabela hash
+struct HashItem {
+    char pista[100];            // Chave: pista
+    char suspeito[50];          // Valor: suspeito
+    struct HashItem *proximo;   // Encadeamento para colisões
+};
+
 // Estrutura que representa uma sala da mansão
 struct Sala {
     char nome[50];              // Nome da sala
-    char pista[100];            // Pista encontrada na sala (pode ser vazia)
+    char pista[100];            // Pista encontrada na sala
     struct Sala *esquerda;      // Ponteiro para sala à esquerda
     struct Sala *direita;       // Ponteiro para sala à direita
 };
 
+// Tabela hash global para associação pista->suspeito
+struct HashItem* tabelaHash[TAMANHO_HASH];
+
 // Protótipos das funções
 struct Sala* criarSala(const char* nome, const char* pista);
 struct PistaNode* criarNoPista(const char* pista);
+struct HashItem* criarItemHash(const char* pista, const char* suspeito);
+void inicializarTabelaHash();
+unsigned int hash(const char* chave);
+void inserirNaHash(const char* pista, const char* suspeito);
+char* encontrarSuspeito(const char* pista);
 struct PistaNode* inserirPista(struct PistaNode* raiz, const char* pista);
-void explorarSalasComPistas(struct Sala* raiz, struct PistaNode** arvorePistas);
+void explorarSalas(struct Sala* raiz, struct PistaNode** arvorePistas);
 void exibirPistas(struct PistaNode* raiz);
+void verificarSuspeitoFinal(struct PistaNode* arvorePistas);
+int contarPistasPorSuspeito(struct PistaNode* raiz, const char* suspeito);
 void liberarArvoreSalas(struct Sala* raiz);
 void liberarArvorePistas(struct PistaNode* raiz);
-void exibirMapaComPistas(struct Sala* raiz, int nivel);
+void liberarTabelaHash();
 
 int main() {
-    printf("=== DETECTIVE QUEST - SISTEMA DE COLETA DE PISTAS ===\n");
-    printf("Explore a mansao e colete pistas para resolver o misterio!\n\n");
+    printf("=== DETECTIVE QUEST - SISTEMA INVESTIGATIVO COMPLETO ===\n");
+    printf("Explore, colete pistas e descubra o culpado!\n\n");
+    
+    // Inicializa a tabela hash
+    inicializarTabelaHash();
+    
+    // Preenche a tabela hash com associações pista->suspeito
+    printf("Inicializando banco de dados de investigacao...\n");
+    inserirNaHash("Livro aberto na pagina 42", "Professor Almeida");
+    inserirNaHash("Pingente de ouro no chao", "Sra. Vanderbilt");
+    inserirNaHash("Carta rasgada na lareira", "Mordomo James");
+    inserirNaHash("Marcas de lama incomuns", "Jardineiro Carlos");
+    inserirNaHash("Faca desaparecida do bloco", "Chef Antonio");
+    inserirNaHash("Computador ainda ligado", "Professor Almeida");
+    inserirNaHash("Cofre aberto e vazio", "Sra. Vanderbilt");
+    inserirNaHash("Terra revolvida perto das rosas", "Jardineiro Carlos");
+    inserirNaHash("Garrafa de veneno meio vazia", "Mordomo James");
+    inserirNaHash("Relogio parado as 3:15", "Chef Antonio");
+    inserirNaHash("Diamante faltando na colecao", "Sra. Vanderbilt");
+    inserirNaHash("Toalha com manchas vermelhas", "Mordomo James");
+    printf("Banco de dados carregado com sucesso!\n\n");
     
     // Criação do mapa da mansão com pistas
-    printf("Montando o mapa da mansao com pistas...\n");
+    printf("Montando o mapa da mansao...\n");
     
-    // Nível 0: Hall de entrada (raiz) - sem pista
+    // Nível 0: Hall de entrada (raiz)
     struct Sala* hall = criarSala("Hall de Entrada", "");
     
     // Nível 1: Salas conectadas ao Hall
@@ -61,42 +100,26 @@ int main() {
     
     printf("Mapa montado com sucesso!\n\n");
     
-    // Exibe a estrutura da árvore para referência
-    printf("=== MAPA DA MANSAO COM PISTAS ===\n");
-    exibirMapaComPistas(hall, 0);
-    printf("\n");
-    
     // Árvore BST para armazenar pistas coletadas
     struct PistaNode* arvorePistas = NULL;
     
-    // Inicia a exploração interativa com coleta de pistas
-    explorarSalasComPistas(hall, &arvorePistas);
+    // Inicia a exploração interativa
+    explorarSalas(hall, &arvorePistas);
     
-    // Exibe todas as pistas coletadas em ordem alfabética
-    printf("\n=== RELATORIO FINAL DE PISTAS ===\n");
-    if (arvorePistas == NULL) {
-        printf("Nenhuma pista foi coletada.\n");
-    } else {
-        printf("Pistas coletadas (ordem alfabetica):\n");
-        printf("-----------------------------------\n");
-        exibirPistas(arvorePistas);
-        printf("-----------------------------------\n");
-        printf("Total de pistas: Verifique no relatorio acima\n");
-    }
+    // Fase final: acusação e verificação
+    verificarSuspeitoFinal(arvorePistas);
     
     // Libera a memória alocada
     liberarArvoreSalas(hall);
     liberarArvorePistas(arvorePistas);
+    liberarTabelaHash();
     
-    printf("\nCaso encerrado. Boa sorte na investigacao!\n");
+    printf("\nCaso encerrado. A justica foi servida!\n");
     return 0;
 }
 
 /**
- * Cria uma nova sala dinamicamente com pista opcional
- * @param nome: nome da sala a ser criada
- * @param pista: pista encontrada na sala (pode ser string vazia)
- * @return: ponteiro para a sala criada
+ * Cria uma nova sala dinamicamente
  */
 struct Sala* criarSala(const char* nome, const char* pista) {
     struct Sala* novaSala = (struct Sala*)malloc(sizeof(struct Sala));
@@ -116,8 +139,6 @@ struct Sala* criarSala(const char* nome, const char* pista) {
 
 /**
  * Cria um novo nó para a árvore de pistas
- * @param pista: conteúdo da pista a ser armazenada
- * @return: ponteiro para o nó criado
  */
 struct PistaNode* criarNoPista(const char* pista) {
     struct PistaNode* novoNo = (struct PistaNode*)malloc(sizeof(struct PistaNode));
@@ -135,51 +156,113 @@ struct PistaNode* criarNoPista(const char* pista) {
 }
 
 /**
+ * Cria um novo item para a tabela hash
+ */
+struct HashItem* criarItemHash(const char* pista, const char* suspeito) {
+    struct HashItem* novoItem = (struct HashItem*)malloc(sizeof(struct HashItem));
+    
+    if (novoItem == NULL) {
+        printf("Erro: Falha na alocacao de memoria para item hash!\n");
+        exit(1);
+    }
+    
+    strcpy(novoItem->pista, pista);
+    strcpy(novoItem->suspeito, suspeito);
+    novoItem->proximo = NULL;
+    
+    return novoItem;
+}
+
+/**
+ * Inicializa a tabela hash com valores NULL
+ */
+void inicializarTabelaHash() {
+    for (int i = 0; i < TAMANHO_HASH; i++) {
+        tabelaHash[i] = NULL;
+    }
+}
+
+/**
+ * Função hash simples baseada no primeiro caractere
+ */
+unsigned int hash(const char* chave) {
+    unsigned int valor = 0;
+    for (int i = 0; chave[i] != '\0'; i++) {
+        valor += chave[i];
+    }
+    return valor % TAMANHO_HASH;
+}
+
+/**
+ * Insere uma associação pista->suspeito na tabela hash
+ */
+void inserirNaHash(const char* pista, const char* suspeito) {
+    unsigned int indice = hash(pista);
+    struct HashItem* novoItem = criarItemHash(pista, suspeito);
+    
+    // Inserção no início da lista encadeada
+    novoItem->proximo = tabelaHash[indice];
+    tabelaHash[indice] = novoItem;
+}
+
+/**
+ * Encontra o suspeito associado a uma pista na tabela hash
+ * @return: nome do suspeito ou NULL se não encontrado
+ */
+char* encontrarSuspeito(const char* pista) {
+    unsigned int indice = hash(pista);
+    struct HashItem* atual = tabelaHash[indice];
+    
+    while (atual != NULL) {
+        if (strcmp(atual->pista, pista) == 0) {
+            return atual->suspeito;
+        }
+        atual = atual->proximo;
+    }
+    
+    return NULL; // Pista não encontrada
+}
+
+/**
  * Insere uma pista na árvore BST em ordem alfabética
- * @param raiz: raiz da árvore de pistas
- * @param pista: pista a ser inserida
- * @return: ponteiro para a raiz da árvore atualizada
  */
 struct PistaNode* inserirPista(struct PistaNode* raiz, const char* pista) {
-    // Caso base: árvore vazia
     if (raiz == NULL) {
         return criarNoPista(pista);
     }
     
-    // Comparação para decidir se vai para esquerda ou direita
     int comparacao = strcmp(pista, raiz->pista);
     
     if (comparacao < 0) {
-        // Pista vem antes na ordem alfabética - vai para esquerda
         raiz->esquerda = inserirPista(raiz->esquerda, pista);
     } else if (comparacao > 0) {
-        // Pista vem depois na ordem alfabética - vai para direita
         raiz->direita = inserirPista(raiz->direita, pista);
     }
-    // Se comparacao == 0, a pista já existe (não insere duplicatas)
     
     return raiz;
 }
 
 /**
  * Função principal de exploração com coleta de pistas
- * Permite ao jogador navegar pela árvore de salas e coletar pistas
- * @param raiz: ponteiro para a sala atual (inicia no Hall)
- * @param arvorePistas: ponteiro para a árvore BST de pistas
  */
-void explorarSalasComPistas(struct Sala* raiz, struct PistaNode** arvorePistas) {
+void explorarSalas(struct Sala* raiz, struct PistaNode** arvorePistas) {
     struct Sala* salaAtual = raiz;
     char escolha;
     int pistasColetadas = 0;
     
-    printf("=== INICIANDO EXPLORACAO DETETIVE ===\n");
+    printf("=== INICIANDO INVESTIGACAO ===\n");
     printf("Voce esta no: %s\n\n", salaAtual->nome);
     
-    // Loop principal de exploração
     while (1) {
-        // Verifica se há pista na sala atual e se ainda não foi coletada
+        // Verifica se há pista na sala atual
         if (strlen(salaAtual->pista) > 0) {
             printf("🔍 PISTA ENCONTRADA: \"%s\"\n", salaAtual->pista);
+            
+            // Consulta o suspeito associado à pista
+            char* suspeito = encontrarSuspeito(salaAtual->pista);
+            if (suspeito != NULL) {
+                printf("📋 ASSOCIACAO: Esta pista aponta para -> %s\n", suspeito);
+            }
             
             // Insere a pista na árvore BST
             *arvorePistas = inserirPista(*arvorePistas, salaAtual->pista);
@@ -188,10 +271,10 @@ void explorarSalasComPistas(struct Sala* raiz, struct PistaNode** arvorePistas) 
             // Remove a pista da sala para não coletar novamente
             strcpy(salaAtual->pista, "");
             
-            printf("✅ Pista adicionada ao seu caderno!\n\n");
+            printf("✅ Pista registrada no caderno!\n\n");
         }
         
-        // Exibe opções disponíveis
+        // Exibe opções de navegação
         printf("Opcoes de exploracao:\n");
         if (salaAtual->esquerda != NULL) {
             printf("  [e] Ir para ESQUERDA -> %s\n", salaAtual->esquerda->nome);
@@ -199,13 +282,11 @@ void explorarSalasComPistas(struct Sala* raiz, struct PistaNode** arvorePistas) 
         if (salaAtual->direita != NULL) {
             printf("  [d] Ir para DIREITA  -> %s\n", salaAtual->direita->nome);
         }
-        printf("  [s] Sair da exploracao e ver relatorio\n");
+        printf("  [s] Sair da exploracao e fazer acusacao\n");
         
-        // Obtém a escolha do jogador
         printf("\nPara onde deseja ir? ");
         scanf(" %c", &escolha);
         
-        // Processa a escolha
         switch(escolha) {
             case 'e':
             case 'E':
@@ -229,7 +310,7 @@ void explorarSalasComPistas(struct Sala* raiz, struct PistaNode** arvorePistas) 
                 
             case 's':
             case 'S':
-                printf("\nExploracao concluida! Coletadas %d pistas.\n", pistasColetadas);
+                printf("\n🚨 Investigacao concluida! Coletadas %d pistas.\n", pistasColetadas);
                 return;
                 
             default:
@@ -239,77 +320,113 @@ void explorarSalasComPistas(struct Sala* raiz, struct PistaNode** arvorePistas) 
 }
 
 /**
- * Exibe as pistas em ordem alfabética (percurso in-order na BST)
- * @param raiz: raiz da árvore de pistas
+ * Exibe as pistas em ordem alfabética
  */
 void exibirPistas(struct PistaNode* raiz) {
     if (raiz == NULL) {
         return;
     }
     
-    // Percurso in-order: esquerda -> raiz -> direita
     exibirPistas(raiz->esquerda);
     printf("• %s\n", raiz->pista);
     exibirPistas(raiz->direita);
 }
 
 /**
- * Libera toda a memória alocada para a árvore de salas
- * @param raiz: ponteiro para a raiz da árvore
+ * Conta quantas pistas apontam para um suspeito específico
  */
-void liberarArvoreSalas(struct Sala* raiz) {
+int contarPistasPorSuspeito(struct PistaNode* raiz, const char* suspeito) {
     if (raiz == NULL) {
+        return 0;
+    }
+    
+    int count = 0;
+    
+    // Verifica a pista atual
+    char* suspeitoAtual = encontrarSuspeito(raiz->pista);
+    if (suspeitoAtual != NULL && strcmp(suspeitoAtual, suspeito) == 0) {
+        count++;
+    }
+    
+    // Soma as contagens das subárvores
+    count += contarPistasPorSuspeito(raiz->esquerda, suspeito);
+    count += contarPistasPorSuspeito(raiz->direita, suspeito);
+    
+    return count;
+}
+
+/**
+ * Fase final: acusação e verificação do culpado
+ */
+void verificarSuspeitoFinal(struct PistaNode* arvorePistas) {
+    if (arvorePistas == NULL) {
+        printf("\n❌ Nenhuma pista coletada! Nao e possivel fazer uma acusacao.\n");
         return;
     }
     
+    printf("\n=== FASE DE ACUSACAO ===\n");
+    printf("Pistas coletadas (ordem alfabetica):\n");
+    printf("-----------------------------------\n");
+    exibirPistas(arvorePistas);
+    printf("-----------------------------------\n");
+    
+    // Lista de suspeitos possíveis
+    printf("\n🎭 LISTA DE SUSPEITOS:\n");
+    printf("1. Professor Almeida\n");
+    printf("2. Sra. Vanderbilt\n");
+    printf("3. Mordomo James\n");
+    printf("4. Jardineiro Carlos\n");
+    printf("5. Chef Antonio\n");
+    
+    char suspeitoEscolhido[50];
+    printf("\n🔎 Digite o nome completo do suspeito que voce acusa: ");
+    getchar(); // Limpa o buffer
+    fgets(suspeitoEscolhido, 50, stdin);
+    suspeitoEscolhido[strcspn(suspeitoEscolhido, "\n")] = 0; // Remove \n
+    
+    // Verifica se há pelo menos 2 pistas apontando para o suspeito
+    int pistasConfirmatorias = contarPistasPorSuspeito(arvorePistas, suspeitoEscolhido);
+    
+    printf("\n=== VERIFICACAO DE EVIDENCIAS ===\n");
+    printf("Suspeito acusado: %s\n", suspeitoEscolhido);
+    printf("Pistas confirmatorias encontradas: %d\n", pistasConfirmatorias);
+    
+    if (pistasConfirmatorias >= 2) {
+        printf("\n🎉 PARABENS! ACUSACAO BEM SUCEDIDA!\n");
+        printf("Voce reuniu evidencias suficientes para incriminar %s!\n", suspeitoEscolhido);
+        printf("A policia foi acionada para efetuar a prisao.\n");
+    } else {
+        printf("\n❌ ACUSACAO INSUFICIENTE!\n");
+        printf("Voce nao reuniu evidencias suficientes contra %s.\n", suspeitoEscolhido);
+        printf("Necessario pelo menos 2 pistas confirmatorias. Voce tinha apenas %d.\n", pistasConfirmatorias);
+        printf("O verdadeiro culpado escapou da justica...\n");
+    }
+}
+
+/**
+ * Libera a memória das estruturas
+ */
+void liberarArvoreSalas(struct Sala* raiz) {
+    if (raiz == NULL) return;
     liberarArvoreSalas(raiz->esquerda);
     liberarArvoreSalas(raiz->direita);
     free(raiz);
 }
 
-/**
- * Libera toda a memória alocada para a árvore de pistas
- * @param raiz: ponteiro para a raiz da árvore
- */
 void liberarArvorePistas(struct PistaNode* raiz) {
-    if (raiz == NULL) {
-        return;
-    }
-    
+    if (raiz == NULL) return;
     liberarArvorePistas(raiz->esquerda);
     liberarArvorePistas(raiz->direita);
     free(raiz);
 }
 
-/**
- * Exibe a estrutura da árvore de salas com pistas
- * @param raiz: ponteiro para a raiz da árvore
- * @param nivel: nível atual na árvore (para indentação)
- */
-void exibirMapaComPistas(struct Sala* raiz, int nivel) {
-    if (raiz == NULL) {
-        return;
+void liberarTabelaHash() {
+    for (int i = 0; i < TAMANHO_HASH; i++) {
+        struct HashItem* atual = tabelaHash[i];
+        while (atual != NULL) {
+            struct HashItem* proximo = atual->proximo;
+            free(atual);
+            atual = proximo;
+        }
     }
-    
-    // Indentação baseada no nível
-    for (int i = 0; i < nivel; i++) {
-        printf("  ");
-    }
-    
-    // Exibe a sala atual e sua pista
-    if (nivel == 0) {
-        printf("🏠 %s", raiz->nome);
-    } else {
-        printf("🚪 %s", raiz->nome);
-    }
-    
-    // Mostra se tem pista
-    if (strlen(raiz->pista) > 0) {
-        printf(" [TEM PISTA]");
-    }
-    printf("\n");
-    
-    // Recursivamente exibe as subárvores
-    exibirMapaComPistas(raiz->esquerda, nivel + 1);
-    exibirMapaComPistas(raiz->direita, nivel + 1);
 }
